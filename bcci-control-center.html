@@ -1,0 +1,1726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BCCI Control Center</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --orange:#f97316;
+    --orange-dark:#c2410c;
+    --orange-light:#fed7aa;
+    --cream:#fff7ed;
+    --charcoal:#2b2320;
+    --muted:#8a7a6d;
+    --card:#ffffff;
+    --border:#f0dcc9;
+    --fighters:#7c3aed;
+    --hornets:#dc2626;
+    --zalmi:#eab308;
+    --united:#16a34a;
+    --unknown:#8a7a6d;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:linear-gradient(180deg,var(--cream),#fff);
+    color:var(--charcoal);
+    min-height:100vh;
+  }
+  header{
+    background:linear-gradient(120deg,var(--orange-dark),var(--orange));
+    color:#fff; padding:22px 20px 18px;
+    box-shadow:0 4px 14px rgba(194,65,12,.25);
+  }
+  header h1{margin:0; font-size:22px; letter-spacing:.3px;}
+  header p{margin:4px 0 0; font-size:13px; opacity:.92;}
+  nav{
+    display:flex; gap:6px; padding:10px 16px 0;
+    background:#fff; border-bottom:1px solid var(--border);
+    position:sticky; top:0; z-index:5;
+  }
+  nav button{
+    border:none; background:transparent; padding:12px 16px; font-size:14px;
+    font-weight:600; color:var(--muted); cursor:pointer; border-bottom:3px solid transparent;
+    border-radius:8px 8px 0 0;
+  }
+  nav button.active{color:var(--orange-dark); border-bottom:3px solid var(--orange);}
+  main{max-width:1100px; margin:0 auto; padding:18px 16px 60px;}
+  .card{
+    background:var(--card); border:1px solid var(--border); border-radius:14px;
+    padding:18px; margin-bottom:16px; box-shadow:0 2px 8px rgba(0,0,0,.03);
+  }
+  .dropzone{
+    border:2px dashed var(--orange-light); border-radius:14px; padding:34px 16px;
+    text-align:center; cursor:pointer; transition:.15s; background:#fffaf5;
+  }
+  .dropzone.drag{ background:var(--orange-light); border-color:var(--orange); }
+  .dropzone h3{margin:6px 0 4px; color:var(--orange-dark);}
+  .dropzone p{margin:0; color:var(--muted); font-size:13px;}
+  #ocrFileInput{ padding:8px; border:1px solid var(--border); border-radius:8px; background:#fff; font-size:13px; }
+  .btn{
+    background:var(--orange); color:#fff; border:none; padding:10px 18px;
+    border-radius:9px; font-weight:600; font-size:14px; cursor:pointer;
+  }
+  .btn:hover{background:var(--orange-dark);}
+  .btn.ghost{background:transparent; color:var(--orange-dark); border:1px solid var(--orange-light);}
+  .filelist{margin-top:16px; display:flex; flex-direction:column; gap:8px;}
+  .file-row{
+    display:flex; align-items:center; gap:10px; padding:10px 12px;
+    border:1px solid var(--border); border-radius:10px; font-size:13px; background:#fffdfb;
+  }
+  .file-row .name{flex:1; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .status{font-size:12px; padding:3px 9px; border-radius:20px; font-weight:600; white-space:nowrap;}
+  .status.pending{background:#f1f1f1; color:#777;}
+  .status.working{background:#fef3c7; color:#92400e;}
+  .status.done{background:#dcfce7; color:#166534;}
+  .status.error{background:#fee2e2; color:#991b1b;}
+  .status.warn{background:#fff7ed; color:#9a3412;}
+  .log{
+    margin-top:14px; max-height:180px; overflow:auto; font-size:12px; color:var(--muted);
+    background:#fffaf5; border:1px solid var(--border); border-radius:10px; padding:10px 12px;
+    font-family:ui-monospace,monospace;
+  }
+  .summary{
+    display:flex; gap:14px; flex-wrap:wrap; margin-top:14px;
+  }
+  .summary .stat{
+    background:var(--orange-light); color:var(--orange-dark); padding:10px 16px;
+    border-radius:10px; font-weight:700; font-size:14px;
+  }
+  .summary .stat span{display:block; font-size:11px; font-weight:600; opacity:.8;}
+  table{width:100%; border-collapse:collapse; font-size:13px;}
+  thead th{
+    text-align:left; padding:10px 10px; background:var(--orange-light); color:var(--orange-dark);
+    cursor:pointer; user-select:none; white-space:nowrap;
+  }
+  thead th:nth-child(n+2):not(:last-child){ text-align:center; }
+  tbody td:nth-child(n+2):not(:last-child){ text-align:center; }
+  table{ table-layout:auto; }
+  tbody td, thead th{ padding-left:14px; padding-right:14px; }
+  thead th:last-child{border-radius:0 8px 8px 0;}
+  thead th .arrow{opacity:.5; font-size:11px;}
+  tbody tr{border-bottom:1px solid var(--border);}
+  tbody tr:hover{background:#fff8f1;}
+  tbody td{padding:9px 14px; white-space:nowrap;}
+  th.num, td.num{ text-align:center; font-variant-numeric:tabular-nums; }
+  td.name{font-weight:700; color:var(--charcoal);}
+  .badge{
+    display:inline-block; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:700; color:#fff;
+  }
+  .chipwrap{display:flex; gap:5px; flex-wrap:wrap;}
+  .chip{
+    font-size:11px; font-weight:700; padding:3px 8px; border-radius:20px; color:#fff; white-space:nowrap;
+  }
+  .toolbar{display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap;}
+  select{
+    padding:8px 10px; border-radius:8px; border:1px solid var(--border); font-size:13px; background:#fff;
+  }
+  .empty{text-align:center; padding:40px 10px; color:var(--muted);}
+  .note{font-size:12px; color:var(--muted); margin-top:10px; line-height:1.5;}
+  .legend{display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; font-size:12px; color:var(--muted);}
+  .legend b{color:var(--charcoal);}
+  .table-scroll{overflow-x:auto;}
+  .mrow{display:flex; gap:6px; align-items:center; margin-bottom:6px; flex-wrap:wrap;}
+  .mgrow{display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; margin-bottom:6px; font-size:13px; background:#fffdfb;}
+  .mgrow .mg-main{flex:1; min-width:0;}
+  .mgrow .mg-title{font-weight:700; color:var(--charcoal);}
+  .mgrow .mg-sub{color:var(--muted); font-size:12px; margin-top:2px;}
+  .mgrow .btn.ghost{padding:6px 12px; font-size:12px; white-space:nowrap;}
+  .mrow select{padding:8px; min-width:90px;}
+  .mrow input[type=text]{flex:1; min-width:140px; padding:8px 10px; border-radius:8px; border:1px solid var(--border);}
+  .mrow input[type=number]{width:72px; padding:8px 6px; border-radius:8px; border:1px solid var(--border);}
+  .mrow label.mini{font-size:11px; color:var(--muted); display:flex; align-items:center; gap:4px; white-space:nowrap;}
+  .mrow .rm{background:#fee2e2; color:#991b1b; border:none; border-radius:8px; padding:7px 10px; cursor:pointer; font-size:12px; font-weight:700;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🏏 BCCI Control Center</h1>
+  <p>Boopi Cricket — upload scorecards, get instant batting &amp; bowling records</p>
+</header>
+
+<nav id="tabs">
+  <button data-tab="ocr" class="active">OCR Scan</button>
+  <button data-tab="manual">Manual Entry</button>
+  <button data-tab="batting">Batting Records</button>
+  <button data-tab="bowling">Bowling Records</button>
+  <button data-tab="manage">Manage Data</button>
+</nav>
+
+<main>
+  <div class="card" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+    <div class="summary" id="globalSummary" style="margin-top:0;"></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn ghost" id="exportBtn">Export backup</button>
+      <button class="btn ghost" id="importBtn">Import backup</button>
+      <input type="file" id="importFile" accept=".json" style="display:none;">
+      <button class="btn ghost" id="clearBtn">Clear all stored data</button>
+    </div>
+  </div>
+
+  <section id="tab-ocr">
+    <div class="card">
+      <h3 style="margin-top:0; color:var(--orange-dark);">OCR Scan — reads text off the image, you just review</h3>
+      <p class="note">Runs entirely in your browser. It reads the text automatically and guesses which lines are batting/bowling rows, team names, and squad lists — accuracy varies with photo quality, so check each card before saving. Nothing is added to your records until you click Save on a card.</p>
+      <input type="file" id="ocrFileInput" multiple accept=".png,.jpg,.jpeg,.pptx">
+      <button class="btn" id="ocrScanBtn" type="button" style="margin-left:8px;">Scan files</button>
+      <label style="display:inline-flex; align-items:center; gap:6px; margin-left:14px; font-size:13px; color:var(--muted);">
+        <input type="checkbox" id="ocrPlayersOnly"> Players only — just add names to team rosters, don't create matches
+      </label>
+      <div id="ocrProgress" class="note" style="margin-top:8px;"></div>
+    </div>
+    <div id="ocrReview"></div>
+  </section>
+
+  <section id="tab-manual" style="display:none;">
+    <div class="card">
+      <h3 style="margin-top:0; color:var(--orange-dark);">Add a match manually</h3>
+      <p class="note">Look at your scorecard and type in what you see. Leave "Balls" blank if it's not shown — the app will mark it with a ~ or + automatically, same as the automatic path.</p>
+      <div style="display:flex; gap:10px; margin:14px 0; flex-wrap:wrap;">
+        <div style="flex:1; min-width:200px;">
+          <label style="font-size:12px; color:var(--muted); font-weight:600;">Team A</label>
+          <input id="teamAName" placeholder="e.g. Abdullah / Fighters" style="width:100%; padding:9px 12px; border-radius:8px; border:1px solid var(--border); margin-top:4px;">
+        </div>
+        <div style="flex:1; min-width:200px;">
+          <label style="font-size:12px; color:var(--muted); font-weight:600;">Team B</label>
+          <input id="teamBName" placeholder="e.g. Ahmed / Hornets" style="width:100%; padding:9px 12px; border-radius:8px; border:1px solid var(--border); margin-top:4px;">
+        </div>
+        <div style="width:120px;">
+          <label style="font-size:12px; color:var(--muted); font-weight:600;">Year (optional)</label>
+          <input id="matchYear" type="number" placeholder="e.g. 2023" style="width:100%; padding:9px 12px; border-radius:8px; border:1px solid var(--border); margin-top:4px;">
+        </div>
+      </div>
+
+      <h4 style="margin-bottom:6px;">Batting</h4>
+      <div id="battingRows"></div>
+      <button class="btn ghost" id="addBattingRow" type="button">+ Add batter</button>
+
+      <h4 style="margin:18px 0 6px;">Bowling</h4>
+      <div id="bowlingRows"></div>
+      <button class="btn ghost" id="addBowlingRow" type="button">+ Add bowler</button>
+
+      <div style="margin-top:20px; display:flex; gap:10px; align-items:center;">
+        <button class="btn" id="saveMatchBtn" type="button">Save this match</button>
+        <span id="manualStatus" style="font-size:13px; color:var(--muted);"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0; color:var(--orange-dark);">Just add a player</h3>
+      <p class="note">For a player you want on record with no match/score yet — e.g. a new squad signing. This won't count as a match played.</p>
+      <div style="display:flex; gap:10px; margin:14px 0; flex-wrap:wrap; align-items:flex-end;">
+        <div style="flex:1; min-width:180px;">
+          <label style="font-size:12px; color:var(--muted); font-weight:600;">Player name</label>
+          <input id="justPlayerName" placeholder="e.g. Babar Azam" style="width:100%; padding:9px 12px; border-radius:8px; border:1px solid var(--border); margin-top:4px;">
+        </div>
+        <div style="flex:1; min-width:160px;">
+          <label style="font-size:12px; color:var(--muted); font-weight:600;">Team</label>
+          <input id="justPlayerTeam" placeholder="e.g. Fighters" style="width:100%; padding:9px 12px; border-radius:8px; border:1px solid var(--border); margin-top:4px;">
+        </div>
+        <div style="width:120px;">
+          <label style="font-size:12px; color:var(--muted); font-weight:600;">Year (optional)</label>
+          <input id="justPlayerYear" type="number" placeholder="e.g. 2023" style="width:100%; padding:9px 12px; border-radius:8px; border:1px solid var(--border);">
+        </div>
+        <button class="btn" id="addJustPlayerBtn" type="button">Add player</button>
+      </div>
+      <div id="justPlayerStatus" style="font-size:13px; color:var(--muted);"></div>
+    </div>
+  </section>
+
+  <section id="tab-batting" style="display:none;">
+    <div class="card">
+      <div class="toolbar">
+        <b>Sort by</b>
+        <select id="battingSortKey">
+          <option value="runs">Runs</option>
+          <option value="average">Average</option>
+          <option value="sr">Strike Rate</option>
+          <option value="hs">Highest Score</option>
+          <option value="fifties">50s</option>
+          <option value="hundreds">100s</option>
+          <option value="matches">Matches</option>
+          <option value="innings">Innings</option>
+          <option value="lastPlayed">Last Played</option>
+          <option value="name">Name</option>
+        </select>
+        <select id="battingSortDir">
+          <option value="desc">High → Low</option>
+          <option value="asc">Low → High</option>
+        </select>
+        <select id="battingTeamFilter"><option value="">All teams</option></select>
+      </div>
+      <div class="table-scroll"><table id="battingTable"></table></div>
+      <div class="legend"><b>Legend:</b> <span>+ = balls partially available</span><span>~ = strike rate from partial data</span><span>* = not out</span></div>
+    </div>
+  </section>
+
+  <section id="tab-bowling" style="display:none;">
+    <div class="card">
+      <div class="toolbar">
+        <b>Sort by</b>
+        <select id="bowlingSortKey">
+          <option value="wickets">Wickets</option>
+          <option value="average">Average</option>
+          <option value="economy">Economy</option>
+          <option value="sr">Strike Rate</option>
+          <option value="runs">Runs</option>
+          <option value="fiveWickets">5W Hauls</option>
+          <option value="threeWickets">3W Hauls</option>
+          <option value="matches">Matches</option>
+          <option value="lastPlayed">Last Played</option>
+          <option value="name">Name</option>
+        </select>
+        <select id="bowlingSortDir">
+          <option value="desc" selected>High → Low</option>
+          <option value="asc">Low → High</option>
+        </select>
+        <select id="bowlingTeamFilter"><option value="">All teams</option></select>
+      </div>
+      <div class="table-scroll"><table id="bowlingTable"></table></div>
+      <div class="legend"><b>Legend:</b> <span>+ = balls partially available</span><span>~ = economy/SR from partial data</span></div>
+    </div>
+  </section>
+
+  <section id="tab-manage" style="display:none;">
+    <div class="card">
+      <h3 style="margin-top:0; color:var(--orange-dark);">Manage saved data</h3>
+      <p class="note">Every saved match and roster entry, oldest first. Search by player name, team, or source file to find something quickly, then delete it directly — no need to hand-edit an export file.</p>
+      <input id="manageSearch" type="text" placeholder="Search by player, team, or source file…" style="width:100%; padding:9px 12px; border-radius:8px; border:1px solid var(--border); margin:10px 0;">
+      <div id="manageMatchList"></div>
+      <h4 style="margin:22px 0 6px;">Roster / squad entries</h4>
+      <div id="manageSquadList"></div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+/* ============ CONFIG ============ */
+const TEAM_COLORS = { Fighters:'var(--fighters)', Hornets:'var(--hornets)', Zalmi:'var(--zalmi)', United:'var(--united)' };
+function teamColor(t){ return TEAM_COLORS[t] || 'var(--unknown)'; }
+
+/* ============ STATE ============ */
+let matches = [];
+let squads = [];
+let nextOrder = 0;
+
+/* ============ UTIL: team + name normalization ============ */
+function normalizeTeam(raw){
+  if(!raw) return 'Unknown';
+  const s = String(raw).toLowerCase();
+  if(/abdullah|fighter/.test(s)) return 'Fighters';
+  if(/ahmed|king|hornet/.test(s)) return 'Hornets';
+  if(/mustafa|zalmi/.test(s)) return 'Zalmi';
+  if(/fahad|united/.test(s)) return 'United';
+  return String(raw).trim();
+}
+function cleanName(n){
+  if(!n) return 'Unknown';
+  return String(n).replace(/\(.*?\)/g,'').replace(/\*/g,'').trim().replace(/\s+/g,' ');
+}
+// Known spelling/transliteration variants that are confirmed to be the same person
+// (as opposed to genuinely different players who happen to share a similar name, like
+// Hassan Ali vs Haider Ali). Deliberately a short, explicit list rather than automatic
+// fuzzy-matching — automatic similarity matching is exactly what caused that mixup.
+const KNOWN_NAME_ALIASES = {
+  'hasan ali': 'Hassan Ali',
+  'shaheen': 'Shaheen Shah Afridi',
+  'scott': 'Scott Edwards',
+};
+function applyKnownAlias(name){
+  const canonical = KNOWN_NAME_ALIASES[name.toLowerCase()];
+  return canonical || name;
+}
+
+function findOrCreatePlayer(registry, rawName){
+  const rawClean = applyKnownAlias(cleanName(rawName));
+  // Always display "Jr"/"Sr" suffixes with a trailing period, regardless of which raw
+  // variant happens to be picked as canonical, so it doesn't matter whether the data
+  // said "Wasim Jr" or "Wasim Jr." — the display is consistent either way.
+  const name = rawClean.replace(/\b([Jj]r|[Ss]r)$/, '$&.');
+  let tokens = name.split(' ').filter(Boolean);
+  if(!tokens.length) return null;
+
+  // "Jr.", "Sr.", "II", "III" etc are suffixes, not the surname — without this, "Wasim
+  // Jr." and "Muhammad Wasim Jr" both get surname="jr" instead of surname="wasim" and
+  // never match. Pull the suffix out first, and require it to agree (or be absent on
+  // one side) before treating two names as the same person.
+  const SUFFIX_RE = /^(jr\.?|sr\.?|ii|iii|iv)$/i;
+  let suffix = '';
+  if(tokens.length > 1 && SUFFIX_RE.test(tokens[tokens.length-1])){
+    suffix = tokens[tokens.length-1].toLowerCase().replace(/\./g,'');
+    tokens = tokens.slice(0, -1);
+  }
+
+  const surname = tokens[tokens.length-1].toLowerCase().replace(/[^a-z]/g,'');
+  const firstToken = tokens.length > 1 ? tokens[0].toLowerCase().replace(/\./g,'') : '';
+  const firstInitial = firstToken ? firstToken[0] : '';
+
+  // Two first tokens are considered "the same person" only if:
+  //  - one side has no first name at all (bare surname, e.g. "Cummins"), or
+  //  - they're an exact match ("Hassan" === "Hassan"), or
+  //  - one is a bare initial that's the abbreviation of the other ("P" vs "Patrick").
+  // Two different FULL first names that merely share a first letter (Hassan vs Haider)
+  // are two different people and must NOT be merged.
+  function firstNameCompatible(a, b){
+    if(!a || !b) return true;
+    if(a === b) return true;
+    if(a.length === 1 || b.length === 1) return a[0] === b[0];
+    return false;
+  }
+
+  for(const p of registry){
+    if(p.surname !== surname) continue;
+    // Suffix must match exactly (including "neither has one") — "Imad Wasim" (no
+    // suffix) and "Wasim Jr." (suffix="jr", reduces to bare surname "Wasim" after
+    // stripping) must NOT merge just because bare surnames normally auto-merge.
+    if((p.suffix||'') !== (suffix||'')) continue;
+    if(tokens.length===1 || firstNameCompatible(p.firstToken, firstToken)){
+      // Prefer keeping/adopting the fuller (non-abbreviated) first name as canonical.
+      if(!p.suffix && suffix) p.suffix = suffix;
+      if((!p.firstToken || p.firstToken.length===1) && firstToken.length>1){
+        p.firstToken = firstToken; p.firstInitial = firstInitial; p.canonicalName = name;
+      } else if(name.split(' ').length > p.canonicalName.split(' ').length){
+        p.canonicalName = name;
+      } else if(name.length > p.canonicalName.length){
+        // Same word count but this variant is more fully written out (e.g. has the
+        // period after "Jr") — prefer it for a cleaner display name.
+        p.canonicalName = name;
+      }
+      return p;
+    }
+  }
+  const p = {surname, suffix, firstToken, firstInitial, canonicalName:name, appearances:[]};
+  registry.push(p);
+  return p;
+}
+
+/* ============ STORAGE (plain localStorage — fully standalone) ============ */
+async function loadMatches(){
+  try{
+    const raw = localStorage.getItem('bcci_matches');
+    matches = raw ? JSON.parse(raw) : [];
+    const raw2 = localStorage.getItem('bcci_squads');
+    squads = raw2 ? JSON.parse(raw2) : [];
+    const maxMatchOrder = matches.reduce((m,x)=>Math.max(m, x.order||0), -1);
+    const maxSquadOrder = squads.reduce((m,x)=>Math.max(m, x.order||0), -1);
+    nextOrder = Math.max(maxMatchOrder, maxSquadOrder) + 1;
+  }catch(e){ matches = []; squads = []; nextOrder = 0; }
+}
+async function saveMatches(){
+  try{ localStorage.setItem('bcci_matches', JSON.stringify(matches)); }
+  catch(e){ console.error('storage save failed', e); }
+}
+async function saveSquads(){
+  try{ localStorage.setItem('bcci_squads', JSON.stringify(squads)); }
+  catch(e){ console.error('storage save failed', e); }
+}
+
+function exportBackup(){
+  const payload = { matches, squads, exportedAt: new Date().toISOString() };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `boopi-cricket-backup-${new Date().toISOString().slice(0,10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function importBackup(file){
+  const text = await file.text();
+  const payload = JSON.parse(text);
+  const incomingMatches = Array.isArray(payload.matches) ? payload.matches : [];
+  const incomingSquads = Array.isArray(payload.squads) ? payload.squads : [];
+  const existingIds = new Set(matches.map(m=>m.id));
+  incomingMatches.forEach(m=>{ if(!existingIds.has(m.id)) matches.push(m); });
+  const existingSquadIds = new Set(squads.map(s=>s.id));
+  incomingSquads.forEach(s=>{ if(!existingSquadIds.has(s.id)) squads.push(s); });
+  const maxMatchOrder = matches.reduce((m,x)=>Math.max(m, x.order||0), -1);
+  const maxSquadOrder = squads.reduce((m,x)=>Math.max(m, x.order||0), -1);
+  nextOrder = Math.max(maxMatchOrder, maxSquadOrder) + 1;
+  await saveMatches();
+  await saveSquads();
+}
+
+function fileToBase64(file){
+  return new Promise((resolve,reject)=>{
+    const r = new FileReader();
+    r.onload = ()=>resolve(r.result.split(',')[1]);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+async function extractPptxUnits(file){
+  const zip = await JSZip.loadAsync(file);
+  const slideFiles = Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n));
+  slideFiles.sort((a,b)=>{
+    const na = parseInt(a.match(/slide(\d+)\.xml/)[1]);
+    const nb = parseInt(b.match(/slide(\d+)\.xml/)[1]);
+    return na-nb;
+  });
+  const units = [];
+  for(const slidePath of slideFiles){
+    const slideNum = slidePath.match(/slide(\d+)\.xml/)[1];
+    const relsPath = `ppt/slides/_rels/slide${slideNum}.xml.rels`;
+    let imageTargets = [];
+    if(zip.files[relsPath]){
+      const relsXml = await zip.files[relsPath].async('string');
+      const relDoc = new DOMParser().parseFromString(relsXml,'application/xml');
+      Array.from(relDoc.getElementsByTagName('Relationship')).forEach(r=>{
+        const target = r.getAttribute('Target')||'';
+        const type = r.getAttribute('Type')||'';
+        if(/image/i.test(type) && /\.(png|jpe?g|gif)$/i.test(target)){
+          imageTargets.push(target);
+        }
+      });
+    }
+    for(const t of imageTargets){
+      const fname = t.split('/').pop();
+      const normPath = 'ppt/media/' + fname;
+      const f = zip.files[normPath];
+      if(!f) continue;
+      const base64 = await f.async('base64');
+      const ext = fname.split('.').pop().toLowerCase();
+      const mime = ext==='png' ? 'image/png' : (ext==='gif' ? 'image/gif' : 'image/jpeg');
+      units.push({type:'image', mime, data:base64, label:`${file.name} – slide ${slideNum} (image)`});
+    }
+    if(zip.files[slidePath]) {
+      const xml = await zip.files[slidePath].async('string');
+      const doc = new DOMParser().parseFromString(xml,'application/xml');
+      // Each text box on the slide is a separate <p:sp> shape. Two side-by-side team
+      // columns are almost always two separate shapes, so extracting per-shape (and
+      // marking the boundary between them) gives a reliable signal for where one
+      // team's list ends and the next begins — far more reliable than guessing from
+      // text content alone.
+      const shapes = Array.from(doc.getElementsByTagName('p:sp'));
+      let paragraphs = [];
+      const shapeList = shapes.length ? shapes : [doc.documentElement];
+      shapeList.forEach((sp, idx) => {
+        const paras = Array.from(sp.getElementsByTagName('a:p'))
+          .map(p => Array.from(p.getElementsByTagName('a:t')).map(n=>n.textContent).join(''))
+          .map(l => l.trim())
+          .filter(Boolean);
+        if(paras.length){
+          if(paragraphs.length) paragraphs.push('\u0000SECTION\u0000');
+          paragraphs.push(...paras);
+        }
+      });
+      const text = paragraphs.join('\n');
+      if(text.length > 20){
+        units.push({type:'text', text, label:`${file.name} – slide ${slideNum}`});
+      }
+
+      // Native PowerPoint tables live in a completely separate part of the XML
+      // (<p:graphicFrame>/<a:tbl>), not inside <p:sp> shapes, so they need their own
+      // pass. Row/column structure is preserved since it usually maps directly to
+      // team columns in a roster table.
+      const tables = Array.from(doc.getElementsByTagName('a:tbl'));
+      tables.forEach((tbl, tIdx) => {
+        const rows = Array.from(tbl.getElementsByTagName('a:tr')).map(tr =>
+          Array.from(tr.getElementsByTagName('a:tc')).map(tc =>
+            Array.from(tc.getElementsByTagName('a:t')).map(n=>n.textContent).join('').trim()
+          )
+        );
+        if(rows.length >= 2){
+          units.push({type:'table', rows, label:`${file.name} – slide ${slideNum} (table ${tIdx+1})`});
+        }
+      });
+    }
+  }
+  return units;
+}
+
+function renderSummary(){
+  const registry = buildRegistry(matches);
+  const nBat = registry.filter(p=>p.appearances.some(a=>a.role==='batting')).length;
+  const nBowl = registry.filter(p=>p.appearances.some(a=>a.role==='bowling')).length;
+  const el = document.getElementById('globalSummary');
+  el.innerHTML = `
+    <div class="stat">${matches.length}<span>Scorecards stored</span></div>
+    <div class="stat">${nBat}<span>Batsmen tracked</span></div>
+    <div class="stat">${nBowl}<span>Bowlers tracked</span></div>
+  `;
+}
+
+/* ============ AGGREGATION ============ */
+function buildRegistry(matchList){
+  const registry = [];
+  matchList.forEach(m=>{
+    (m.batting||[]).forEach(b=>{
+      const p = findOrCreatePlayer(registry, b.name);
+      if(p) p.appearances.push({matchId:m.id, order:m.order, year:m.year!=null?m.year:null, team:b.team, role:'batting', runs:b.runs, balls:b.balls, notOut:b.notOut, dnb:!!b.dnb});
+    });
+    (m.bowling||[]).forEach(b=>{
+      const p = findOrCreatePlayer(registry, b.name);
+      if(p) p.appearances.push({matchId:m.id, order:m.order, year:m.year!=null?m.year:null, team:b.team, role:'bowling', runs:b.runs, balls:b.balls, wickets:b.wickets});
+    });
+  });
+  squads.forEach(sq=>{
+    (sq.players||[]).forEach(name=>{
+      const p = findOrCreatePlayer(registry, name);
+      // role 'squad' — contributes to team history only, never counted as a match/innings for batting or bowling
+      if(p) p.appearances.push({matchId:sq.id, order:sq.order, year:sq.year!=null?sq.year:null, team:sq.team, role:'squad'});
+    });
+  });
+  return registry;
+}
+
+function computeTeams(p){
+  const byMatch = new Map();
+  p.appearances.forEach(a=>{ if(!byMatch.has(a.matchId)) byMatch.set(a.matchId, {team:a.team, order:a.order, year:a.year!=null?a.year:null}); });
+  const counts = {};
+  const entries = Array.from(byMatch.values());
+  entries.forEach(v=>{ counts[v.team] = (counts[v.team]||0) + 1; });
+
+  // Prefer entries with a known year to decide the current team — more reliable than upload order.
+  // Fall back to upload order only when no year has been given for this player at all.
+  const dated = entries.filter(v=>v.year!=null);
+  const pool = dated.length ? dated : entries;
+  let currentTeam = null, bestKey = -Infinity;
+  pool.forEach(v=>{
+    const key = v.year!=null ? (v.year*100000 + v.order) : v.order;
+    if(key >= bestKey){ bestKey = key; currentTeam = v.team; }
+  });
+
+  const years = entries.map(v=>v.year).filter(y=>y!=null);
+  const lastPlayedYear = years.length ? Math.max(...years) : null;
+
+  const total = entries.length || 1;
+  const breakdown = Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([team,count])=>({team, count, pct:Math.round(count/total*100)}));
+  return {currentTeam, breakdown, totalMatches: byMatch.size, lastPlayedYear};
+}
+
+function totalMatchesPlayed(p){
+  const ids = new Set();
+  p.appearances.forEach(a=>{ if(a.role==='batting' || a.role==='bowling') ids.add(a.matchId); });
+  return ids.size;
+}
+
+function computeBatting(p){
+  const apps = p.appearances.filter(a=>a.role==='batting');
+  const hasSquadOnly = p.appearances.some(a=>a.role==='squad');
+  if(!apps.length && !hasSquadOnly) return null;
+  const battedApps = apps.filter(a=>!a.dnb);
+  const innings = battedApps.length;
+  const runs = battedApps.reduce((s,a)=>s+(a.runs||0),0);
+  const notOuts = battedApps.filter(a=>a.notOut).length;
+  const dismissals = battedApps.filter(a=>!a.notOut).length;
+  const withBalls = battedApps.filter(a=>a.balls!=null);
+  const ballsTotal = withBalls.reduce((s,a)=>s+a.balls,0);
+  const ballsStr = withBalls.length ? (ballsTotal + (withBalls.length<battedApps.length ? '+' : '')) : '—';
+  const average = innings===0 ? '—' : (dismissals>0 ? (runs/dismissals).toFixed(2) : (runs>0 ? runs.toFixed(2)+'*' : '0.00'));
+  let sr = '—';
+  if(withBalls.length){
+    const srRuns = withBalls.reduce((s,a)=>s+(a.runs||0),0);
+    const srBalls = withBalls.reduce((s,a)=>s+a.balls,0);
+    if(srBalls>0){ sr = ((srRuns/srBalls)*100).toFixed(2) + (withBalls.length<battedApps.length ? '~' : ''); }
+  }
+  let hs=0, hsNotOut=false, hsSet=false;
+  battedApps.forEach(a=>{
+    const r = a.runs||0;
+    if(!hsSet || r>hs){ hs=r; hsNotOut=a.notOut; hsSet=true; }
+  });
+  const hsStr = hsSet ? (hs + (hsNotOut ? '*' : '')) : '—';
+  const fifties = battedApps.filter(a=>(a.runs||0)>=50 && (a.runs||0)<100).length;
+  const hundreds = battedApps.filter(a=>(a.runs||0)>=100).length;
+  const teams = computeTeams(p);
+  return { name:p.canonicalName, matches:totalMatchesPlayed(p), innings, runs, notOuts, balls:ballsStr, average, sr, hs:hsStr, fifties, hundreds, teams, lastPlayed: teams.lastPlayedYear!=null ? teams.lastPlayedYear : '—' };
+}
+
+function computeBowling(p){
+  const apps = p.appearances.filter(a=>a.role==='bowling');
+  const hasSquadOnly = p.appearances.some(a=>a.role==='squad');
+  if(!apps.length && !hasSquadOnly) return null;
+  const innings = apps.length;
+  const wickets = apps.reduce((s,a)=>s+(a.wickets||0),0);
+
+  // Runs conceded isn't always shown (e.g. a scorecard that only lists "2 wkt" with no
+  // runs figure). Treating that as "0 runs conceded" would be wrong and would quietly
+  // corrupt the average — so, same convention as batting's balls-known subset: only
+  // sum/average over innings where runs actually IS known, and flag with +/~ when some
+  // innings are missing it.
+  //
+  // Data saved before this was fixed may have "0" baked in from that old bug instead of
+  // a true blank — so also treat "0 runs, took a wicket, but no balls/overs recorded at
+  // all" as unreliable rather than a genuine number. A real 0-run over almost always has
+  // balls recorded alongside it, so this combination is a strong fingerprint of the bug
+  // rather than a real economical spell.
+  function runsIsReliable(a){
+    if(a.runs == null) return false;
+    if(a.runs === 0 && a.balls == null && (a.wickets||0) > 0) return false;
+    return true;
+  }
+
+  const withRuns = apps.filter(runsIsReliable);
+  const runsTotal = withRuns.reduce((s,a)=>s+a.runs,0);
+  const runsStr = withRuns.length ? (runsTotal + (withRuns.length<apps.length ? '+' : '')) : '—';
+  const wicketsFromKnownRuns = withRuns.reduce((s,a)=>s+(a.wickets||0),0);
+  const average = wicketsFromKnownRuns>0
+    ? (runsTotal/wicketsFromKnownRuns).toFixed(2) + (withRuns.length<apps.length ? '~' : '')
+    : '—';
+
+  const withBalls = apps.filter(a=>a.balls!=null);
+  const ballsTotal = withBalls.reduce((s,a)=>s+a.balls,0);
+  const ballsStr = withBalls.length ? (ballsTotal + (withBalls.length<apps.length ? '+' : '')) : '—';
+
+  // Economy needs BOTH balls and reliable runs known for a given innings.
+  const withBallsAndRuns = apps.filter(a=>a.balls!=null && runsIsReliable(a));
+  let economy = '—';
+  if(withBallsAndRuns.length){
+    const eR = withBallsAndRuns.reduce((s,a)=>s+a.runs,0);
+    const eB = withBallsAndRuns.reduce((s,a)=>s+a.balls,0);
+    if(eB>0){ economy = ((eR/eB)*6).toFixed(2) + (withBallsAndRuns.length<apps.length ? '~' : ''); }
+  }
+  let sr = '—';
+  if(withBalls.length){
+    const sW = withBalls.reduce((s,a)=>s+(a.wickets||0),0);
+    const sB = withBalls.reduce((s,a)=>s+a.balls,0);
+    if(sW>0){ sr = (sB/sW).toFixed(2) + (withBalls.length<apps.length ? '~' : ''); }
+  }
+  let best=null;
+  apps.forEach(a=>{
+    const w = a.wickets||0;
+    const rKnown = runsIsReliable(a);
+    if(!best){ best = {w, r:rKnown?a.runs:null, unknownRuns:!rKnown}; return; }
+    if(w > best.w){ best = {w, r:rKnown?a.runs:null, unknownRuns:!rKnown}; return; }
+    if(w === best.w){
+      if(rKnown && best.unknownRuns){
+        // Tied on wickets — prefer a fully-known figure over one with unrecorded runs.
+        best = {w, r:a.runs, unknownRuns:false};
+      } else if(rKnown && !best.unknownRuns && a.runs < best.r){
+        best = {w, r:a.runs, unknownRuns:false};
+      }
+      // If the new entry's runs are unknown, never let it replace an already-known
+      // best just by "tying" — an unrecorded runs figure isn't a real tie-break winner.
+    }
+  });
+  const bbi = best ? `${best.w}/${best.unknownRuns ? '—' : best.r}` : '—';
+  const threeWickets = apps.filter(a=>(a.wickets||0)>=3 && (a.wickets||0)<5).length;
+  const fiveWickets = apps.filter(a=>(a.wickets||0)>=5).length;
+  const teams = computeTeams(p);
+  return { name:p.canonicalName, matches:totalMatchesPlayed(p), innings, runs:runsStr, wickets, balls:ballsStr, average, sr, economy, bbi, threeWickets, fiveWickets, teams, lastPlayed: teams.lastPlayedYear!=null ? teams.lastPlayedYear : '—' };
+}
+
+/* ============ RENDER TABLES ============ */
+function parseNum(v){
+  if(v==null) return -Infinity;
+  const n = parseFloat(String(v).replace(/[^0-9.\-]/g,''));
+  return isNaN(n) ? -Infinity : n;
+}
+function teamsCell(teamsObj){
+  const chips = teamsObj.breakdown.map(b=>`<span class="chip" style="background:${teamColor(b.team)}">${b.team} ${b.pct}%</span>`).join('');
+  return `<div class="chipwrap">${chips}</div>`;
+}
+function currentTeamBadge(t){
+  return `<span class="badge" style="background:${teamColor(t)}">${t||'—'}</span>`;
+}
+
+function populateTeamFilters(){
+  const teams = new Set();
+  matches.forEach(m=> (m.teams||[]).forEach(t=>teams.add(t)));
+  ['battingTeamFilter','bowlingTeamFilter'].forEach(id=>{
+    const sel = document.getElementById(id);
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">All teams</option>' + Array.from(teams).sort().map(t=>`<option value="${t}">${t}</option>`).join('');
+    sel.value = cur;
+  });
+}
+
+/* ============ MANAGE DATA ============ */
+function matchSearchText(m){
+  const parts = [m.sourceFile, ...(m.teams||[])];
+  (m.batting||[]).forEach(b=>parts.push(b.name));
+  (m.bowling||[]).forEach(b=>parts.push(b.name));
+  return parts.join(' ').toLowerCase();
+}
+function squadSearchText(s){
+  return [s.team, ...(s.players||[])].join(' ').toLowerCase();
+}
+
+async function deleteMatch(id){
+  if(!confirm('Delete this match? This cannot be undone from here (export a backup first if unsure).')) return;
+  matches = matches.filter(m=>m.id!==id);
+  await saveMatches();
+  renderSummary(); populateTeamFilters(); renderBatting(); renderBowling(); renderManageLists();
+}
+async function deleteSquad(id){
+  if(!confirm('Delete this roster entry? This cannot be undone from here (export a backup first if unsure).')) return;
+  squads = squads.filter(s=>s.id!==id);
+  await saveSquads();
+  renderSummary(); populateTeamFilters(); renderBatting(); renderBowling(); renderManageLists();
+}
+
+function matchDetailHTML(m){
+  const bat = m.batting||[], bowl = m.bowling||[];
+  const batRows = bat.map(b=>`
+    <tr>
+      <td class="name">${b.name}</td>
+      <td class="num"><span class="chip" style="background:${teamColor(b.team)}">${b.team}</span></td>
+      <td class="num">${b.dnb ? 'DNB' : (b.runs ?? '—')}${(!b.dnb && b.notOut) ? '*' : ''}</td>
+      <td class="num">${b.balls ?? '—'}</td>
+    </tr>`).join('');
+  const bowlRows = bowl.map(b=>`
+    <tr>
+      <td class="name">${b.name}</td>
+      <td class="num"><span class="chip" style="background:${teamColor(b.team)}">${b.team}</span></td>
+      <td class="num">${b.balls ?? '—'}</td>
+      <td class="num">${b.runs ?? '—'}</td>
+      <td class="num">${b.wickets ?? '—'}</td>
+    </tr>`).join('');
+  return `
+    <div class="mg-detail">
+      ${bat.length ? `
+      <div style="font-size:12px; color:var(--muted); font-weight:700; margin:10px 0 4px;">Batting</div>
+      <table style="width:100%; font-size:12px;">
+        <thead><tr><th>Name</th><th class="num">Team</th><th class="num">Runs</th><th class="num">Balls</th></tr></thead>
+        <tbody>${batRows}</tbody>
+      </table>` : ''}
+      ${bowl.length ? `
+      <div style="font-size:12px; color:var(--muted); font-weight:700; margin:14px 0 4px;">Bowling</div>
+      <table style="width:100%; font-size:12px;">
+        <thead><tr><th>Name</th><th class="num">Team</th><th class="num">Balls</th><th class="num">Runs</th><th class="num">Wkts</th></tr></thead>
+        <tbody>${bowlRows}</tbody>
+      </table>` : ''}
+      ${!bat.length && !bowl.length ? '<div class="note">No player data recorded.</div>' : ''}
+    </div>`;
+}
+
+function renderManageLists(){
+  const query = (document.getElementById('manageSearch').value || '').trim().toLowerCase();
+  const matchListEl = document.getElementById('manageMatchList');
+  const squadListEl = document.getElementById('manageSquadList');
+
+  const filteredMatches = matches
+    .filter(m => !query || matchSearchText(m).includes(query))
+    .sort((a,b)=>(a.order||0)-(b.order||0));
+
+  if(!filteredMatches.length){
+    matchListEl.innerHTML = `<div class="empty">${query ? 'No matches found for that search.' : 'No matches saved yet.'}</div>`;
+  } else {
+    matchListEl.innerHTML = filteredMatches.map(m=>{
+      const nBat = (m.batting||[]).length, nBowl = (m.bowling||[]).length;
+      const teamsStr = (m.teams||[]).join(' vs ');
+      return `<div class="mgcard" data-match-id="${m.id}">
+        <div class="mgrow" style="border:none; margin-bottom:0;">
+          <div class="mg-main">
+            <div class="mg-title">${teamsStr || 'Unknown match'} ${m.year ? `(${m.year})` : ''}</div>
+            <div class="mg-sub">${m.sourceFile} — ${nBat} batter${nBat!==1?'s':''}, ${nBowl} bowler${nBowl!==1?'s':''}</div>
+          </div>
+          <button type="button" class="btn ghost mg-view-match">View</button>
+          <button type="button" class="btn ghost mg-del-match">Delete</button>
+        </div>
+        <div class="mg-detail-wrap" style="display:none;">${matchDetailHTML(m)}</div>
+      </div>`;
+    }).join('');
+  }
+
+  const filteredSquads = squads
+    .filter(s => !query || squadSearchText(s).includes(query))
+    .sort((a,b)=>(a.order||0)-(b.order||0));
+
+  if(!filteredSquads.length){
+    squadListEl.innerHTML = `<div class="empty">${query ? 'No roster entries found for that search.' : 'No roster/squad entries saved yet.'}</div>`;
+  } else {
+    squadListEl.innerHTML = filteredSquads.map(s=>{
+      return `<div class="mgrow" data-squad-id="${s.id}">
+        <div class="mg-main">
+          <div class="mg-title">${s.team} ${s.year ? `(${s.year})` : ''}</div>
+          <div class="mg-sub">${(s.players||[]).join(', ')}</div>
+        </div>
+        <button type="button" class="btn ghost mg-del-squad">Delete</button>
+      </div>`;
+    }).join('');
+  }
+}
+
+document.getElementById('manageSearch').addEventListener('input', renderManageLists);
+document.getElementById('manageMatchList').addEventListener('click', e=>{
+  if(e.target.classList.contains('mg-view-match')){
+    const card = e.target.closest('.mgcard');
+    const wrap = card.querySelector('.mg-detail-wrap');
+    const showing = wrap.style.display !== 'none';
+    wrap.style.display = showing ? 'none' : 'block';
+    e.target.textContent = showing ? 'View' : 'Hide';
+    return;
+  }
+  if(!e.target.classList.contains('mg-del-match')) return;
+  const id = e.target.closest('.mgcard').dataset.matchId;
+  deleteMatch(id);
+});
+document.getElementById('manageSquadList').addEventListener('click', e=>{
+  if(!e.target.classList.contains('mg-del-squad')) return;
+  const id = e.target.closest('.mgrow').dataset.squadId;
+  deleteSquad(id);
+});
+
+function renderBatting(){
+  const registry = buildRegistry(matches);
+  let rows = registry.map(computeBatting).filter(Boolean);
+  const teamFilter = document.getElementById('battingTeamFilter').value;
+  if(teamFilter) rows = rows.filter(r => r.teams.currentTeam===teamFilter || r.teams.breakdown.some(b=>b.team===teamFilter));
+  const key = document.getElementById('battingSortKey').value;
+  const dir = document.getElementById('battingSortDir').value;
+  rows.sort((a,b)=>{
+    let av,bv;
+    if(key==='name'){ av=a.name.toLowerCase(); bv=b.name.toLowerCase(); return dir==='asc'? (av<bv?-1:av>bv?1:0) : (av>bv?-1:av<bv?1:0); }
+    av=parseNum(a[key]); bv=parseNum(b[key]);
+    return dir==='asc' ? av-bv : bv-av;
+  });
+  const table = document.getElementById('battingTable');
+  if(!rows.length){ table.innerHTML = `<tr><td class="empty">No batting data yet. Upload scorecards to get started.</td></tr>`; return; }
+  table.innerHTML = `
+    <thead><tr>
+      <th>Name</th><th class="num">Current Team</th><th class="num">Last Played</th><th class="num">M</th><th class="num">Inn</th>
+      <th class="num">NO</th><th class="num">Runs</th><th class="num">Balls</th>
+      <th class="num">Average</th><th class="num">SR</th><th class="num">HS</th><th class="num">50s</th><th class="num">100s</th><th>Teams</th>
+    </tr></thead>
+    <tbody>
+      ${rows.map(r=>`
+        <tr>
+          <td class="name">${r.name}</td>
+          <td class="num">${currentTeamBadge(r.teams.currentTeam)}</td>
+          <td class="num">${r.lastPlayed}</td>
+          <td class="num">${r.matches}</td>
+          <td class="num">${r.innings}</td>
+          <td class="num">${r.notOuts}</td>
+          <td class="num">${r.runs}</td>
+          <td class="num">${r.balls}</td>
+          <td class="num">${r.average}</td>
+          <td class="num">${r.sr}</td>
+          <td class="num">${r.hs}</td>
+          <td class="num">${r.fifties}</td>
+          <td class="num">${r.hundreds}</td>
+          <td>${teamsCell(r.teams)}</td>
+        </tr>`).join('')}
+    </tbody>`;
+}
+
+function renderBowling(){
+  const registry = buildRegistry(matches);
+  let rows = registry.map(computeBowling).filter(Boolean);
+  const teamFilter = document.getElementById('bowlingTeamFilter').value;
+  if(teamFilter) rows = rows.filter(r => r.teams.currentTeam===teamFilter || r.teams.breakdown.some(b=>b.team===teamFilter));
+  const key = document.getElementById('bowlingSortKey').value;
+  const dir = document.getElementById('bowlingSortDir').value;
+  rows.sort((a,b)=>{
+    let av,bv;
+    if(key==='name'){ av=a.name.toLowerCase(); bv=b.name.toLowerCase(); return dir==='asc'? (av<bv?-1:av>bv?1:0) : (av>bv?-1:av<bv?1:0); }
+    av=parseNum(a[key]); bv=parseNum(b[key]);
+    return dir==='asc' ? av-bv : bv-av;
+  });
+  const table = document.getElementById('bowlingTable');
+  if(!rows.length){ table.innerHTML = `<tr><td class="empty">No bowling data yet. Upload scorecards to get started.</td></tr>`; return; }
+  table.innerHTML = `
+    <thead><tr>
+      <th>Name</th><th class="num">Current Team</th><th class="num">Last Played</th><th class="num">M</th><th class="num">Inn</th>
+      <th class="num">Wkts</th><th class="num">Runs</th><th class="num">Balls</th>
+      <th class="num">Average</th><th class="num">SR</th><th class="num">Economy</th><th class="num">Best</th>
+      <th class="num">3W</th><th class="num">5W</th><th>Teams</th>
+    </tr></thead>
+    <tbody>
+      ${rows.map(r=>`
+        <tr>
+          <td class="name">${r.name}</td>
+          <td class="num">${currentTeamBadge(r.teams.currentTeam)}</td>
+          <td class="num">${r.lastPlayed}</td>
+          <td class="num">${r.matches}</td>
+          <td class="num">${r.innings}</td>
+          <td class="num">${r.wickets}</td>
+          <td class="num">${r.runs}</td>
+          <td class="num">${r.balls}</td>
+          <td class="num">${r.average}</td>
+          <td class="num">${r.sr}</td>
+          <td class="num">${r.economy}</td>
+          <td class="num">${r.bbi}</td>
+          <td class="num">${r.threeWickets}</td>
+          <td class="num">${r.fiveWickets}</td>
+          <td>${teamsCell(r.teams)}</td>
+        </tr>`).join('')}
+    </tbody>`;
+}
+
+/* ============ MANUAL ENTRY (generic row builders, shared with OCR review) ============ */
+let mRowSeq = 0;
+
+function teamOptionsFor(container, teamAName, teamBName){
+  return `<option value="A">${teamAName || 'Team A'}</option><option value="B">${teamBName || 'Team B'}</option>`;
+}
+
+// If a set of batting rows is mostly one team, a new bowler almost always belongs to
+// the OTHER team (you don't bowl at your own batters) — so default new bowler rows
+// to the opposite team instead of always defaulting to Team A.
+function dominantTeamCode(battingContainer){
+  if(!battingContainer) return null;
+  const counts = {A:0, B:0};
+  battingContainer.querySelectorAll('.m-team').forEach(sel=>{
+    if(sel.value==='A') counts.A++;
+    else if(sel.value==='B') counts.B++;
+  });
+  if(!counts.A && !counts.B) return null;
+  return counts.A >= counts.B ? 'A' : 'B';
+}
+function oppositeTeamCode(code){
+  return code==='A' ? 'B' : (code==='B' ? 'A' : null);
+}
+
+function addRowTo(container, kind, teamAName, teamBName, prefill){
+  prefill = prefill || {};
+  mRowSeq++;
+  const div = document.createElement('div');
+  div.className = 'mrow';
+  div.dataset.id = mRowSeq;
+  const teamOpts = teamOptionsFor(container, teamAName, teamBName);
+  if(kind === 'bat'){
+    div.innerHTML = `
+      <select class="m-team">${teamOpts}</select>
+      <input type="text" class="m-name" placeholder="Player name" value="${(prefill.name||'').replace(/"/g,'&quot;')}">
+      <label class="mini">Runs <input type="number" class="m-runs" min="0" placeholder="DNB" value="${prefill.runs!=null?prefill.runs:''}"></label>
+      <label class="mini">Balls <input type="number" class="m-balls" min="0" placeholder="opt." value="${prefill.balls!=null?prefill.balls:''}"></label>
+      <label class="mini"><input type="checkbox" class="m-no" ${prefill.notOut?'checked':''}> Not out</label>
+      <button type="button" class="rm">✕</button>`;
+  } else {
+    div.innerHTML = `
+      <select class="m-team">${teamOpts}</select>
+      <input type="text" class="m-name" placeholder="Player name" value="${(prefill.name||'').replace(/"/g,'&quot;')}">
+      <label class="mini">Balls <input type="number" class="m-balls" min="0" placeholder="opt." value="${prefill.balls!=null?prefill.balls:''}"></label>
+      <label class="mini">Overs <input type="number" class="m-overs" min="0" step="0.1" placeholder="or this" value="${prefill.overs!=null?prefill.overs:''}"></label>
+      <label class="mini">Runs <input type="number" class="m-runs" min="0" placeholder="unk." value="${prefill.runs!=null?prefill.runs:''}"></label>
+      <label class="mini">Wkts <input type="number" class="m-wkts" min="0" value="${prefill.wickets!=null?prefill.wickets:0}"></label>
+      <button type="button" class="rm">✕</button>`;
+  }
+  container.appendChild(div);
+  if(prefill.teamCode){ div.querySelector('.m-team').value = prefill.teamCode; }
+  return div;
+}
+
+function collectRows(container, kind, teamOf){
+  return Array.from(container.querySelectorAll('.mrow')).map(row=>{
+    const name = row.querySelector('.m-name').value.trim();
+    if(!name) return null;
+    if(kind === 'bat'){
+      const ballsVal = row.querySelector('.m-balls').value;
+      const runsVal = row.querySelector('.m-runs').value;
+      const dnb = runsVal === '';
+      return {
+        team: teamOf(row.querySelector('.m-team').value),
+        name: cleanName(name),
+        runs: dnb ? null : parseInt(runsVal, 10),
+        balls: dnb ? null : (ballsVal !== '' ? parseInt(ballsVal, 10) : null),
+        notOut: dnb ? false : row.querySelector('.m-no').checked,
+        dnb
+      };
+    } else {
+      const ballsVal = row.querySelector('.m-balls').value;
+      const oversVal = row.querySelector('.m-overs').value;
+      const runsVal = row.querySelector('.m-runs').value;
+      let balls = ballsVal !== '' ? parseInt(ballsVal, 10) : null;
+      if(balls === null && oversVal !== '') balls = Math.round(parseFloat(oversVal) * 6);
+      return {
+        team: teamOf(row.querySelector('.m-team').value),
+        name: cleanName(name),
+        balls,
+        runs: runsVal !== '' ? parseInt(runsVal, 10) : null,
+        wickets: parseInt(row.querySelector('.m-wkts').value || '0', 10)
+      };
+    }
+  }).filter(Boolean);
+}
+
+async function commitMatch(teamAraw, teamBraw, battingRows, bowlingRows, sourceLabel, year){
+  const teamA = normalizeTeam(teamAraw), teamB = normalizeTeam(teamBraw);
+  const id = 'm' + Date.now() + Math.random().toString(36).slice(2,8);
+  matches.push({
+    id,
+    sourceFile: sourceLabel,
+    order: nextOrder++,
+    year: (year!=null && year!=='' && !isNaN(year)) ? parseInt(year,10) : null,
+    teams: [teamA, teamB],
+    batting: battingRows, bowling: bowlingRows
+  });
+  await saveMatches();
+  renderSummary();
+  populateTeamFilters();
+  renderBatting();
+  renderBowling();
+  return id;
+}
+
+function makeUndoButton(matchId){
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn ghost';
+  btn.style.marginLeft = '8px';
+  btn.textContent = 'Undo';
+  btn.addEventListener('click', async ()=>{
+    matches = matches.filter(m => m.id !== matchId);
+    await saveMatches();
+    renderSummary(); populateTeamFilters(); renderBatting(); renderBowling();
+    btn.textContent = '✓ Undone';
+    btn.disabled = true;
+  });
+  return btn;
+}
+
+function makeUndoSquadButton(squadId){
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn ghost';
+  btn.style.marginLeft = '8px';
+  btn.textContent = 'Undo';
+  btn.addEventListener('click', async ()=>{
+    squads = squads.filter(s => s.id !== squadId);
+    await saveSquads();
+    renderSummary(); populateTeamFilters(); renderBatting(); renderBowling();
+    btn.textContent = '✓ Undone';
+    btn.disabled = true;
+  });
+  return btn;
+}
+
+document.getElementById('battingRows').addEventListener('click', e=>{ if(e.target.classList.contains('rm')) e.target.closest('.mrow').remove(); });
+document.getElementById('bowlingRows').addEventListener('click', e=>{ if(e.target.classList.contains('rm')) e.target.closest('.mrow').remove(); });
+document.getElementById('addBattingRow').addEventListener('click', ()=>{
+  addRowTo(document.getElementById('battingRows'),'bat', document.getElementById('teamAName').value.trim(), document.getElementById('teamBName').value.trim());
+});
+document.getElementById('addBowlingRow').addEventListener('click', ()=>{
+  const oppCode = oppositeTeamCode(dominantTeamCode(document.getElementById('battingRows')));
+  addRowTo(document.getElementById('bowlingRows'),'bowl', document.getElementById('teamAName').value.trim(), document.getElementById('teamBName').value.trim(), oppCode ? {teamCode: oppCode} : undefined);
+});
+['teamAName','teamBName'].forEach(id=>document.getElementById(id).addEventListener('input', ()=>{
+  const a = document.getElementById('teamAName').value.trim(), b = document.getElementById('teamBName').value.trim();
+  document.querySelectorAll('#battingRows .m-team, #bowlingRows .m-team').forEach(sel=>{
+    const cur = sel.value;
+    sel.innerHTML = teamOptionsFor(null, a, b);
+    sel.value = cur;
+  });
+}));
+
+document.getElementById('saveMatchBtn').addEventListener('click', async ()=>{
+  const status = document.getElementById('manualStatus');
+  const teamAraw = document.getElementById('teamAName').value.trim();
+  const teamBraw = document.getElementById('teamBName').value.trim();
+  if(!teamAraw || !teamBraw){ status.textContent = 'Enter both team names first.'; status.style.color = '#991b1b'; return; }
+  const teamOf = code => code==='A' ? normalizeTeam(teamAraw) : normalizeTeam(teamBraw);
+  const batting = collectRows(document.getElementById('battingRows'), 'bat', teamOf);
+  const bowling = collectRows(document.getElementById('bowlingRows'), 'bowl', teamOf);
+  if(!batting.length && !bowling.length){ status.textContent = 'Add at least one batter or bowler.'; status.style.color = '#991b1b'; return; }
+  const yearVal = document.getElementById('matchYear').value.trim();
+  const newId = await commitMatch(teamAraw, teamBraw, batting, bowling, `Manual entry ${new Date().toLocaleString()}`, yearVal);
+  document.getElementById('battingRows').innerHTML = '';
+  document.getElementById('bowlingRows').innerHTML = '';
+  status.textContent = `✓ Match saved (${batting.length} batters, ${bowling.length} bowlers). Team names kept for the next match — add more or check the Records tabs.`;
+  status.style.color = '#166534';
+  status.appendChild(makeUndoButton(newId));
+});
+
+addRowTo(document.getElementById('battingRows'), 'bat');
+addRowTo(document.getElementById('bowlingRows'), 'bowl');
+
+document.getElementById('addJustPlayerBtn').addEventListener('click', async ()=>{
+  const status = document.getElementById('justPlayerStatus');
+  const rawName = document.getElementById('justPlayerName').value.trim();
+  const teamRaw = document.getElementById('justPlayerTeam').value.trim();
+  const yearVal = document.getElementById('justPlayerYear').value.trim();
+  if(!rawName){ status.textContent = 'Enter a player name.'; status.style.color = '#991b1b'; return; }
+  if(!teamRaw){ status.textContent = 'Enter a team.'; status.style.color = '#991b1b'; return; }
+
+  const name = cleanName(rawName);
+  // Check against the app's existing player-matching logic (same rule used everywhere
+  // else) to see if this name would resolve to an already-known player.
+  const existingRegistry = buildRegistry(matches);
+  const existingNames = new Set(existingRegistry.map(p=>p.canonicalName));
+  const testRegistry = existingRegistry.map(p=>({...p})); // shallow copy so the real registry isn't mutated by the probe
+  const matchedPlayer = findOrCreatePlayer(testRegistry, name);
+  const isDuplicate = matchedPlayer && existingNames.has(matchedPlayer.canonicalName) && matchedPlayer.canonicalName !== name;
+  const alreadyExact = existingNames.has(name);
+
+  const sqId = 'sq' + Date.now() + Math.random().toString(36).slice(2,8);
+  squads.push({
+    id: sqId,
+    team: normalizeTeam(teamRaw),
+    order: nextOrder++,
+    year: (yearVal!=='' && !isNaN(yearVal)) ? parseInt(yearVal,10) : null,
+    players: [name]
+  });
+  await saveSquads();
+  renderSummary(); populateTeamFilters(); renderBatting(); renderBowling();
+
+  document.getElementById('justPlayerName').value = '';
+  status.innerHTML = '';
+  if(alreadyExact){
+    status.append(`✓ Added — note: "${name}" already exists on record, this adds to their history rather than creating a duplicate.`);
+    status.style.color = '#9a3412';
+  } else if(isDuplicate){
+    status.append(`✓ Added — note: this matched an existing player "${matchedPlayer.canonicalName}", so it was merged into their record rather than creating a new one.`);
+    status.style.color = '#9a3412';
+  } else {
+    status.append(`✓ Added new player "${name}" to ${normalizeTeam(teamRaw)}.`);
+    status.style.color = '#166534';
+  }
+  status.appendChild(makeUndoSquadButton(sqId));
+});
+
+/* ============ OCR SCAN (free, in-browser) ============ */
+let ocrWorker = null;
+async function getOcrWorker(){
+  if(!ocrWorker){ ocrWorker = await Tesseract.createWorker('eng'); }
+  return ocrWorker;
+}
+async function ocrRecognize(dataUrl){
+  const worker = await getOcrWorker();
+  const { data } = await worker.recognize(dataUrl);
+  return data.text || '';
+}
+
+// Detects a roster/squad slide (e.g. "Ahmed's Team" followed by "1.Azhar Ali PAK", "2.A-Shahzad PAK"...)
+// rather than a scorecard. Returns {team, players} or null if this doesn't look like a squad list.
+function parseSquadText(text){
+  const rawLines = text.split('\n').map(l=>l.trim()).filter(Boolean);
+  if(rawLines.length < 2) return null;
+  const titleMatch = rawLines[0].match(/^(.+?)(?:['’]s)?\s+(?:team|squad)\s*$/i);
+  if(!titleMatch) return null;
+  const team = titleMatch[1].trim();
+  if(!team) return null;
+
+  const players = [];
+  for(let i=1;i<rawLines.length;i++){
+    const m = rawLines[i].match(/^\d{1,2}[\.\)]\s*(.+)$/);
+    if(!m) continue;
+    let name = m[1];
+    name = name.replace(/\([^)]*\)/g, '');       // drop (C), (WK), (VC) markers
+    name = name.replace(/\b[A-Z]{2,4}\b\s*$/, ''); // drop trailing country code like PAK, AUS, IND
+    name = name.trim();
+    if(name) players.push(name);
+  }
+  if(players.length < 2) return null; // too few matches to be confident this is a real squad list
+  return { team, players };
+}
+
+// Roster table where each COLUMN is a team (header row = team names, each row below is
+// one player per team). Returns an array of {team, players} — one per column — or null
+// if this doesn't look like a roster table (e.g. it's actually a scorecard table).
+function parseTableSquad(rows){
+  if(!rows || rows.length < 2) return null;
+  const header = rows[0].map(c => (c||'').trim());
+  const nonEmptyHeader = header.filter(Boolean);
+  if(nonEmptyHeader.length < 2) return null;
+
+  const scoreHeaderWords = /^(name|runs|balls|overs|wickets|player|total|sr|average|economy)$/i;
+  if(header.some(h => scoreHeaderWords.test(h))) return null; // looks like a scorecard table, not a roster
+
+  const squads = header.map(h => ({ team: h, players: [] }));
+  for(let r=1; r<rows.length; r++){
+    (rows[r]||[]).forEach((cell, colIdx) => {
+      if(colIdx >= squads.length) return;
+      const name = cleanName((cell||'').trim());
+      if(name) squads[colIdx].players.push(name);
+    });
+  }
+  return squads.filter(sq => sq.team && sq.players.length >= 2);
+}
+
+// "Players only" mode: reuse the scorecard parser's row/team detection to find names
+// and which team each belongs to, but throw away all runs/wickets/stats — used when
+// the person just wants a roster added without inventing a fake match.
+function extractNamesOnly(text){
+  const guess = parseOcrText(text);
+  const byTeam = new Map();
+  [...guess.batting, ...guess.bowling].forEach(entry=>{
+    const team = entry.teamHint || 'Unknown';
+    if(!byTeam.has(team)) byTeam.set(team, []);
+    const list = byTeam.get(team);
+    if(!list.includes(entry.name)) list.push(entry.name);
+  });
+  return Array.from(byTeam.entries())
+    .map(([team, players]) => ({ team, players }))
+    .filter(sq => sq.players.length >= 1);
+}
+
+function guessTeamsFromLabel(label){
+  const base = label.replace(/\.[a-z0-9]+$/i,'').replace(/–.*$/,'').trim();
+  const m = base.match(/^(.*?)\s+(?:vs\.?|v\.?)\s+(.*)$/i);
+  if(m) return [m[1].trim(), m[2].trim()];
+  return ['', ''];
+}
+
+const SECTION_MARKER = '\u0000SECTION\u0000';
+
+// Recognizes a team/section header in any of the formats seen in real slides:
+//  - "Abdullah Innings"                       (name + Innings suffix)
+//  - "Mustafa Zalmi"                          (bare team name, own line)
+//  - "Innings 1: Zalmi 40/5 (4.2 overs)..."   (Innings-prefix with score embedded)
+// Returns the team name string, or null if this line doesn't look like a header.
+function extractTeamHeader(line){
+  // "1st Innings: Fighters" / "2nd Innings: Zalmi" — ordinal + Innings + team name, no score required
+  let m = line.match(/^\d+(?:st|nd|rd|th)\s+innings\s*:\s*([A-Za-z][A-Za-z .'\-]*)$/i);
+  if(m) return m[1].trim();
+  m = line.match(/^innings\s*\d*\s*:\s*([A-Za-z][A-Za-z .'\-]*?)\s*\d/i);
+  if(m) return m[1].trim();
+  m = line.match(/^(.+?)\s+innings\s*$/i);
+  if(m) return m[1].trim();
+  if(/^[A-Za-z][A-Za-z.\-' ]{1,40}$/.test(line)) return line.trim();
+  return null;
+}
+
+function parseOcrText(text){
+  const rawLines = text.split('\n').map(l=>l.trim()).filter(Boolean);
+  let afterBoundary = true; // true right at a section/shape break — the next unmarked line is very likely a header
+
+  const SKIP = /^(total|extras|overs|fall of wickets|did not bat|batting|bowling|player|name)\b/i;
+  const isNoise = (s) => SKIP.test(s) || /won by|match (tied|drawn|abandoned)/i.test(s);
+
+  // Pass 1: split into sections (one per team/column found), collecting raw batting and
+  // bowling rows into each section without yet deciding which team the bowling rows
+  // belong to — that gets resolved in pass 2, since in a standard "Innings: TeamX"
+  // layout, the bowlers listed under a team's innings are the OPPOSING team's bowlers.
+  const sections = [];
+  let current = null;
+
+  // Bare names with no visible stats are ambiguous — a DNB batter, or a bowler who
+  // took 0 wickets and whose figures weren't shown. Buffer them per-section and decide
+  // once the section is complete: if that section turned out to contain confirmed
+  // bowling figures and no confirmed batting scores, treat its bare names as bowlers too.
+  function resolveUnclassified(sec){
+    if(!sec || !sec.unclassified.length) return;
+    const isBowlingSection = sec.bowling.length > 0 && sec.batting.length === 0;
+    sec.unclassified.forEach(name=>{
+      if(isBowlingSection) sec.bowling.push({name, overs:null, runs:null, wickets:0});
+      else sec.batting.push({name, runs:null, balls:null, notOut:false, dnb:true});
+    });
+    sec.unclassified = [];
+  }
+  function ensureSection(teamName){
+    resolveUnclassified(current);
+    current = { team: teamName, batting: [], bowling: [], unclassified: [] };
+    sections.push(current);
+  }
+  function pushBat(entry){ if(!current) ensureSection(null); current.batting.push(entry); }
+  function pushBowl(entry){ if(!current) ensureSection(null); current.bowling.push(entry); }
+  function pushUnclassified(name){ if(!current) ensureSection(null); current.unclassified.push(name); }
+
+  for(const raw of rawLines){
+    if(raw === SECTION_MARKER){
+      // A real shape/text-box boundary — always start a fresh section here even if no
+      // header line follows, since some layouts (e.g. a bowlers column with no title)
+      // never explicitly name their team at all.
+      ensureSection(null);
+      afterBoundary = true;
+      continue;
+    }
+    if(isNoise(raw)){ afterBoundary = true; continue; }
+
+    // Strip a leading list marker if present ("1.", "2)", "•", "-") — but don't require
+    // one. OCR often drops or mangles numbering, so a missing marker shouldn't cause a
+    // real player row to be skipped.
+    const listMatch = raw.match(/^\d{1,2}[\.\)]\s*(.+)$/) || raw.match(/^[\u2022\-]\s*(.+)$/);
+    const hadMarker = !!listMatch;
+    let line = (listMatch ? listMatch[1] : raw).trim();
+    if(!line) continue;
+    if(isNoise(line)){ afterBoundary = true; continue; }
+
+    // Strip role markers like "(wk)", "(c)", "(vc)" wherever they appear in the line —
+    // without this, the parens break every name-matching pattern below (none of them
+    // allow "(" in the name), so a line like "Jamie Smith (wk): 4" would silently match
+    // nothing and the whole player would be dropped.
+    line = line.replace(/\((?:wk|c|vc|captain|wicket[\s-]?keeper)\)/gi, '').replace(/\s+/g,' ').trim();
+
+    // Right after a boundary, an unmarked line is almost always a team header, not a player.
+    if(!hadMarker && afterBoundary){
+      const hdr = extractTeamHeader(line);
+      if(hdr){
+        // If we just started a fresh (still-empty) section at a SECTION_MARKER, name
+        // it rather than creating a redundant second section for the same column.
+        if(current && !current.team && !current.batting.length && !current.bowling.length && !current.unclassified.length){
+          current.team = hdr;
+        } else {
+          ensureSection(hdr);
+        }
+        afterBoundary = false; continue;
+      }
+    }
+
+    // Bowling figure showing only wickets, no runs/overs: "Name: 2 wkt" / "N wkts" / "N wickets".
+    // Must be checked BEFORE the batting colon-runs pattern below, since that pattern's
+    // permissive trailing text would otherwise swallow "wkt" as if it were dismissal
+    // text and misfile this as a batting score.
+    let m = line.match(/^([A-Za-z][A-Za-z.\-' ]{1,28}?)\s*:\s*(\d{1,2})\s*wkts?\.?\s*$/i);
+    if(m){ pushBowl({name:m[1].trim(), overs:null, runs:null, wickets:parseInt(m[2],10)}); afterBoundary=false; continue; }
+
+    // "Name: 13" / "Name: 9*" / "Name: 13 (10)" / "Name: 18 c off Bumrah" (dismissal text allowed after)
+    m = line.match(/^([A-Za-z][A-Za-z.\-' ]{1,28}?)\s*:\s*(\d{1,3})\s*(\*)?\s*(?:\((\d{1,3})\))?(?:\s+\S.*)?$/);
+    if(m){ pushBat({name:m[1].trim(), runs:parseInt(m[2],10), balls: m[4]?parseInt(m[4],10):null, notOut: !!m[3]}); afterBoundary=false; continue; }
+
+    // "Name:" with nothing after — did not bat. Counts as a match, not an innings.
+    if(/^([A-Za-z][A-Za-z.\-' ]{1,28}?):\s*$/.test(line)){
+      const nm = line.replace(/:\s*$/,'').trim();
+      pushBat({name:nm, runs:null, balls:null, notOut:false, dnb:true});
+      afterBoundary=false; continue;
+    }
+
+    // bowling, dash-joined figures: "Name: O-M-R-W" e.g. "Rauf: 1-0-11-0"
+    m = line.match(/^([A-Za-z][A-Za-z.\-' ]{1,28}?)\s*:?\s*(\d{1,2}(?:\.\d)?)-(\d{1,2})-(\d{1,3})-(\d{1,2})\s*$/);
+    if(m){ pushBowl({name:m[1].trim(), overs:parseFloat(m[2]), runs:parseInt(m[4],10), wickets:parseInt(m[5],10)}); afterBoundary=false; continue; }
+
+    // bowling, "wickets/runs (overs)" e.g. "2/28 (4)"
+    m = line.match(/^([A-Za-z][A-Za-z.\-' ]{1,28}?)\s*:?\s*(\d{1,2})\/(\d{1,3})\s*\((\d{1,2}(?:\.\d)?)\)\s*$/);
+    if(m){ pushBowl({name:m[1].trim(), overs:parseFloat(m[4]), runs:parseInt(m[3],10), wickets:parseInt(m[2],10)}); afterBoundary=false; continue; }
+
+    // bowling table row: Name  Overs  Maidens  Runs  Wickets (space separated)
+    m = line.match(/^([A-Za-z][A-Za-z.\-' ]{2,28}?)\s+(\d{1,2}(?:\.\d)?)\s+(\d{1,2})\s+(\d{1,3})\s+(\d{1,2})\s*$/);
+    if(m){ pushBowl({name:m[1].trim(), overs:parseFloat(m[2]), runs:parseInt(m[4],10), wickets:parseInt(m[5],10)}); afterBoundary=false; continue; }
+    // bowling table row: Name  Overs  Runs  Wickets (space separated)
+    m = line.match(/^([A-Za-z][A-Za-z.\-' ]{2,28}?)\s+(\d{1,2}(?:\.\d)?)\s+(\d{1,3})\s+(\d{1,2})\s*$/);
+    if(m){ pushBowl({name:m[1].trim(), overs:parseFloat(m[2]), runs:parseInt(m[3],10), wickets:parseInt(m[4],10)}); afterBoundary=false; continue; }
+    // "Name ... 45 (32)"
+    m = line.match(/^([A-Za-z][A-Za-z.\-' ]{2,28}?)\b.*?(\d{1,3})\s*\((\d{1,3})\)\s*\*?\s*$/);
+    if(m){ pushBat({name:m[1].trim(), runs:parseInt(m[2],10), balls:parseInt(m[3],10)}); afterBoundary=false; continue; }
+    // "Name 45" or "Name 45*"
+    m = line.match(/^([A-Za-z][A-Za-z.\-' ]{2,28}?)\s+(\d{1,3})(\*)?\s*$/);
+    if(m){ pushBat({name:m[1].trim(), runs:parseInt(m[2],10), balls:null, notOut: !!m[3]}); afterBoundary=false; continue; }
+
+    // Bare name, nothing else matched (no digits/colon anywhere) — could be a DNB
+    // batter or a 0-wicket bowler with no figures shown. Decide once the section closes.
+    if(/^[A-Za-z][A-Za-z.\-' ]{1,30}$/.test(line)){
+      pushUnclassified(line.trim());
+      afterBoundary=false; continue;
+    }
+    // Line didn't match anything at all (e.g. a slide title) — leave afterBoundary as-is
+    // so the *next* real content line still gets a fair shot at being read as a header.
+  }
+  resolveUnclassified(current);
+
+  // Pass 2: assign teams. A section's batting belongs to that section's own team.
+  // Its bowling, in a standard "Innings: TeamX batted" layout, belongs to whichever
+  // team ISN'T batting there — i.e. the other section — since you can't bowl at your
+  // own batters. Only applies cleanly when there are exactly two sections; otherwise
+  // fall back to same-team (safer than guessing wrong with more than two sections).
+  // A title text box (e.g. "1st Innings: Fighters") is sometimes its own separate
+  // shape, distinct from the shape holding the actual player list right after it —
+  // which would otherwise strand the team name in an empty section while the real
+  // players land in a different, unnamed one. Fold it forward when that happens.
+  for(let i=0;i<sections.length-1;i++){
+    const sec = sections[i], next = sections[i+1];
+    if(sec.team && !sec.batting.length && !sec.bowling.length && !sec.unclassified.length && !next.team){
+      next.team = sec.team;
+      sec.team = null;
+    }
+  }
+
+  const nonEmptySections = sections.filter(sec => sec.batting.length || sec.bowling.length);
+  const batting = [], bowling = [];
+  nonEmptySections.forEach((sec, idx) => {
+    const bowlTeam = (nonEmptySections.length === 2) ? nonEmptySections[(idx+1)%2].team : sec.team;
+    sec.batting.forEach(b => batting.push({...b, teamHint: sec.team}));
+    sec.bowling.forEach(b => bowling.push({...b, teamHint: bowlTeam}));
+  });
+
+  return { batting, bowling };
+}
+
+function guessYearFromLabel(label){
+  const m = label.match(/\b(19|20)\d{2}\b/);
+  return m ? m[0] : '';
+}
+
+function renderOcrCard(label, guess){
+  const [fA, fB] = guessTeamsFromLabel(label);
+  const hints = [];
+  [...guess.batting, ...guess.bowling].forEach(x=>{ if(x.teamHint && !hints.includes(x.teamHint)) hints.push(x.teamHint); });
+  const gA = hints[0] || fA, gB = hints[1] || fB;
+  const gYear = guessYearFromLabel(label);
+  const codeFor = hint => hint == null ? undefined : (hint === hints[0] ? 'A' : (hint === hints[1] ? 'B' : undefined));
+
+  const card = document.createElement('div');
+  card.className = 'card';
+  const uid = 'ocr' + (mRowSeq++);
+  card.innerHTML = `
+    <b>${label}</b>
+    <div style="display:flex; gap:10px; margin:10px 0; flex-wrap:wrap;">
+      <input type="text" class="ocr-teamA" placeholder="Team A" value="${gA.replace(/"/g,'&quot;')}" style="flex:1; min-width:180px; padding:9px 12px; border-radius:8px; border:1px solid var(--border);">
+      <input type="text" class="ocr-teamB" placeholder="Team B" value="${gB.replace(/"/g,'&quot;')}" style="flex:1; min-width:180px; padding:9px 12px; border-radius:8px; border:1px solid var(--border);">
+      <input type="number" class="ocr-year" placeholder="Year (optional)" value="${gYear}" style="width:130px; padding:9px 12px; border-radius:8px; border:1px solid var(--border);">
+    </div>
+    <div style="font-size:12px; color:var(--muted); margin-bottom:6px;">Batting (check names/numbers below — OCR guesses, may be wrong)</div>
+    <div class="ocr-bat"></div>
+    <button type="button" class="btn ghost ocr-addbat" style="margin-top:4px;">+ Add batter</button>
+    <div style="font-size:12px; color:var(--muted); margin:14px 0 6px;">Bowling</div>
+    <div class="ocr-bowl"></div>
+    <button type="button" class="btn ghost ocr-addbowl" style="margin-top:4px;">+ Add bowler</button>
+    <div style="margin-top:14px; display:flex; gap:10px; align-items:center;">
+      <button type="button" class="btn ocr-save">Looks good — save this match</button>
+      <button type="button" class="btn ghost ocr-discard">Discard</button>
+      <span class="ocr-status" style="font-size:13px; color:var(--muted);"></span>
+    </div>`;
+  document.getElementById('ocrReview').appendChild(card);
+  const batC = card.querySelector('.ocr-bat'), bowlC = card.querySelector('.ocr-bowl');
+  guess.batting.forEach(g=>addRowTo(batC,'bat', gA, gB, {...g, teamCode: codeFor(g.teamHint)}));
+  const battingOppCode = oppositeTeamCode(dominantTeamCode(batC));
+  guess.bowling.forEach(g=>addRowTo(bowlC,'bowl', gA, gB, {...g, teamCode: codeFor(g.teamHint) || battingOppCode}));
+  if(!guess.batting.length) addRowTo(batC,'bat', gA, gB);
+  if(!guess.bowling.length) addRowTo(bowlC,'bowl', gA, gB, battingOppCode ? {teamCode: battingOppCode} : undefined);
+
+  const syncTeams = ()=>{
+    const a = card.querySelector('.ocr-teamA').value.trim(), b = card.querySelector('.ocr-teamB').value.trim();
+    card.querySelectorAll('.m-team').forEach(sel=>{ const cur=sel.value; sel.innerHTML = teamOptionsFor(null,a,b); sel.value = cur; });
+  };
+  card.querySelector('.ocr-teamA').addEventListener('input', syncTeams);
+  card.querySelector('.ocr-teamB').addEventListener('input', syncTeams);
+  card.querySelector('.ocr-addbat').addEventListener('click', ()=>addRowTo(batC,'bat', card.querySelector('.ocr-teamA').value.trim(), card.querySelector('.ocr-teamB').value.trim()));
+  card.querySelector('.ocr-addbowl').addEventListener('click', ()=>{
+    const oppCode = oppositeTeamCode(dominantTeamCode(batC));
+    addRowTo(bowlC,'bowl', card.querySelector('.ocr-teamA').value.trim(), card.querySelector('.ocr-teamB').value.trim(), oppCode ? {teamCode: oppCode} : undefined);
+  });
+  batC.addEventListener('click', e=>{ if(e.target.classList.contains('rm')) e.target.closest('.mrow').remove(); });
+  bowlC.addEventListener('click', e=>{ if(e.target.classList.contains('rm')) e.target.closest('.mrow').remove(); });
+  card.querySelector('.ocr-discard').addEventListener('click', ()=> card.remove());
+  card.querySelector('.ocr-save').addEventListener('click', async ()=>{
+    const st = card.querySelector('.ocr-status');
+    const teamAraw = card.querySelector('.ocr-teamA').value.trim();
+    const teamBraw = card.querySelector('.ocr-teamB').value.trim();
+    if(!teamAraw || !teamBraw){ st.textContent='Enter both team names.'; st.style.color='#991b1b'; return; }
+    const teamOf = code => code==='A' ? normalizeTeam(teamAraw) : normalizeTeam(teamBraw);
+    const batting = collectRows(batC, 'bat', teamOf);
+    const bowling = collectRows(bowlC, 'bowl', teamOf);
+    if(!batting.length && !bowling.length){ st.textContent='Add at least one row.'; st.style.color='#991b1b'; return; }
+    const yearVal = card.querySelector('.ocr-year').value.trim();
+    const newId = await commitMatch(teamAraw, teamBraw, batting, bowling, `OCR: ${label}`, yearVal);
+    st.textContent = '✓ Saved to records.';
+    st.style.color = '#166534';
+    st.appendChild(makeUndoButton(newId));
+    card.querySelector('.ocr-save').disabled = true;
+  });
+}
+
+function renderSquadCard(label, guess){
+  const card = document.createElement('div');
+  card.className = 'card';
+  const gYear = guessYearFromLabel(label);
+  card.innerHTML = `
+    <b>${label} — this looks like a squad/roster list, not a scorecard</b>
+    <div style="display:flex; gap:10px; margin:10px 0; flex-wrap:wrap;">
+      <div style="flex:1; min-width:200px;">
+        <label style="font-size:12px; color:var(--muted); font-weight:600;">Team</label>
+        <input type="text" class="sq-team" value="${guess.team.replace(/"/g,'&quot;')}" style="width:100%; padding:9px 12px; border-radius:8px; border:1px solid var(--border); margin-top:4px;">
+      </div>
+      <div style="width:130px;">
+        <label style="font-size:12px; color:var(--muted); font-weight:600;">Year (optional)</label>
+        <input type="number" class="sq-year" value="${gYear}" placeholder="e.g. 2023" style="width:100%; padding:9px 12px; border-radius:8px; border:1px solid var(--border); margin-top:4px;">
+      </div>
+    </div>
+    <div style="font-size:12px; color:var(--muted); margin-bottom:6px;">These players will be added to this team's roster history — this won't count as a match played.</div>
+    <div class="sq-players"></div>
+    <button type="button" class="btn ghost sq-addplayer" style="margin-top:4px;">+ Add player</button>
+    <div style="margin-top:14px; display:flex; gap:10px; align-items:center;">
+      <button type="button" class="btn sq-save">Looks good — save squad</button>
+      <button type="button" class="btn ghost sq-discard">Discard</button>
+      <span class="sq-status" style="font-size:13px; color:var(--muted);"></span>
+    </div>`;
+  document.getElementById('ocrReview').appendChild(card);
+  const playersC = card.querySelector('.sq-players');
+
+  function addPlayerRow(name){
+    const row = document.createElement('div');
+    row.className = 'mrow';
+    row.innerHTML = `<input type="text" class="sq-name" placeholder="Player name" value="${(name||'').replace(/"/g,'&quot;')}" style="flex:1; min-width:200px; padding:8px 10px; border-radius:8px; border:1px solid var(--border);"><button type="button" class="rm">✕</button>`;
+    playersC.appendChild(row);
+  }
+  guess.players.forEach(addPlayerRow);
+  if(!guess.players.length) addPlayerRow('');
+
+  playersC.addEventListener('click', e=>{ if(e.target.classList.contains('rm')) e.target.closest('.mrow').remove(); });
+  card.querySelector('.sq-addplayer').addEventListener('click', ()=>addPlayerRow(''));
+  card.querySelector('.sq-discard').addEventListener('click', ()=>card.remove());
+  card.querySelector('.sq-save').addEventListener('click', async ()=>{
+    const st = card.querySelector('.sq-status');
+    const teamRaw = card.querySelector('.sq-team').value.trim();
+    if(!teamRaw){ st.textContent = 'Enter a team name.'; st.style.color = '#991b1b'; return; }
+    const names = Array.from(playersC.querySelectorAll('.sq-name')).map(i=>i.value.trim()).filter(Boolean);
+    if(!names.length){ st.textContent = 'Add at least one player.'; st.style.color = '#991b1b'; return; }
+    const yearVal = card.querySelector('.sq-year').value.trim();
+    const sqId = 'sq' + Date.now() + Math.random().toString(36).slice(2,8);
+    squads.push({
+      id: sqId,
+      team: normalizeTeam(teamRaw),
+      order: nextOrder++,
+      year: (yearVal!=='' && !isNaN(yearVal)) ? parseInt(yearVal,10) : null,
+      players: names.map(cleanName)
+    });
+    await saveSquads();
+    renderSummary(); populateTeamFilters(); renderBatting(); renderBowling();
+    st.textContent = `✓ Saved ${names.length} players to ${normalizeTeam(teamRaw)}'s roster.`;
+    st.style.color = '#166534';
+    st.appendChild(makeUndoSquadButton(sqId));
+    card.querySelector('.sq-save').disabled = true;
+  });
+}
+
+async function ocrHandleFiles(fileArr){
+  const progress = document.getElementById('ocrProgress');
+  const playersOnly = document.getElementById('ocrPlayersOnly').checked;
+  progress.style.color = 'var(--muted)';
+  progress.textContent = 'Starting…';
+
+  if(typeof Tesseract === 'undefined'){
+    progress.textContent = '✗ OCR library failed to load (needs internet access to cdn.jsdelivr.net — check your connection or any ad-blocker/firewall blocking it, then reload the page).';
+    progress.style.color = '#991b1b';
+    return;
+  }
+  if(fileArr.some(f=>f.name.toLowerCase().endsWith('.pptx')) && typeof JSZip === 'undefined'){
+    progress.textContent = '✗ PPTX library failed to load (needs internet access to cdnjs.cloudflare.com — check your connection, then reload the page).';
+    progress.style.color = '#991b1b';
+    return;
+  }
+
+  let anyFound = false;
+  for(const file of fileArr){
+    const ext = file.name.split('.').pop().toLowerCase();
+    progress.textContent = `Reading ${file.name}…`;
+    let units = [];
+    try{
+      if(['png','jpg','jpeg'].includes(ext)){
+        const b64 = await fileToBase64(file);
+        const mime = ext==='png' ? 'image/png' : 'image/jpeg';
+        units = [{type:'image', mime, data:b64, label:file.name}];
+      } else if(ext==='pptx'){
+        units = await extractPptxUnits(file);
+      } else {
+        progress.textContent = `Skipped ${file.name}: only PNG, JPG, or PPTX are supported.`;
+        continue;
+      }
+    }catch(e){
+      progress.textContent = `✗ Couldn't read ${file.name}: ${e.message}`;
+      progress.style.color = '#991b1b';
+      continue;
+    }
+
+    if(!units.length){
+      progress.textContent = `No readable slides/images found in ${file.name}.`;
+      continue;
+    }
+
+    for(let i=0;i<units.length;i++){
+      const u = units[i];
+      progress.textContent = `Scanning ${u.label} (${i+1}/${units.length})…`;
+      try{
+        if(u.type === 'table'){
+          const tableSquads = parseTableSquad(u.rows);
+          if(tableSquads && tableSquads.length){
+            tableSquads.forEach(sq => renderSquadCard(`${u.label} — ${sq.team}`, sq));
+          } else if(playersOnly){
+            const flat = u.rows.map(r => r.join(' ')).join('\n');
+            extractNamesOnly(flat).forEach(sq => renderSquadCard(`${u.label} — ${sq.team}`, sq));
+          } else {
+            // Not a roster table — flatten and try it as a scorecard instead.
+            const flat = u.rows.map(r => r.join(' ')).join('\n');
+            const guess = parseOcrText(flat);
+            renderOcrCard(u.label, guess);
+          }
+          anyFound = true;
+          continue;
+        }
+
+        let text;
+        if(u.type === 'text'){
+          text = u.text;
+        } else {
+          text = await ocrRecognize(`data:${u.mime};base64,${u.data}`);
+        }
+
+        if(playersOnly){
+          const squadGuess = parseSquadText(text || '');
+          if(squadGuess){
+            renderSquadCard(u.label, squadGuess);
+          } else {
+            extractNamesOnly(text || '').forEach(sq => renderSquadCard(`${u.label} — ${sq.team}`, sq));
+          }
+        } else {
+          const squadGuess = parseSquadText(text || '');
+          if(squadGuess){
+            renderSquadCard(u.label, squadGuess);
+          } else {
+            const guess = parseOcrText(text || '');
+            renderOcrCard(u.label, guess);
+          }
+        }
+        anyFound = true;
+      }catch(e){
+        progress.textContent = `✗ OCR failed on ${u.label}: ${e.message}`;
+        progress.style.color = '#991b1b';
+      }
+    }
+  }
+  if(anyFound){
+    progress.textContent = 'Done scanning. Review each card below and click Save.';
+    progress.style.color = 'var(--muted)';
+  } else if(!progress.textContent.startsWith('✗')){
+    progress.textContent = 'Scan finished but nothing was extracted — try Manual Entry for this file.';
+  }
+}
+
+document.getElementById('ocrScanBtn').addEventListener('click', ()=>{
+  const files = document.getElementById('ocrFileInput').files;
+  if(!files.length){
+    document.getElementById('ocrProgress').textContent = 'Choose one or more files first.';
+    return;
+  }
+  ocrHandleFiles(Array.from(files));
+});
+
+/* ============ NAV / EVENTS ============ */
+document.getElementById('tabs').addEventListener('click', e=>{
+  const btn = e.target.closest('button[data-tab]');
+  if(!btn) return;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  ['ocr','manual','batting','bowling','manage'].forEach(t=>{
+    document.getElementById('tab-'+t).style.display = (t===btn.dataset.tab) ? 'block' : 'none';
+  });
+  if(btn.dataset.tab === 'manage') renderManageLists();
+});
+
+document.getElementById('exportBtn').addEventListener('click', exportBackup);
+document.getElementById('importBtn').addEventListener('click', ()=>document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change', async e=>{
+  const f = e.target.files[0];
+  if(!f) return;
+  try{
+    await importBackup(f);
+    renderSummary(); populateTeamFilters(); renderBatting(); renderBowling();
+  }catch(err){
+    alert('Could not read that backup file: ' + err.message);
+  }
+  e.target.value = '';
+});
+
+document.getElementById('clearBtn').addEventListener('click', async ()=>{
+  if(!confirm('This will erase all stored scorecard data. Continue?')) return;
+  matches = []; squads = []; nextOrder = 0;
+  await saveMatches();
+  await saveSquads();
+  document.getElementById('ocrReview').innerHTML = '';
+  renderSummary();
+  populateTeamFilters(); renderBatting(); renderBowling();
+});
+
+['battingSortKey','battingSortDir','battingTeamFilter'].forEach(id=>document.getElementById(id).addEventListener('change', renderBatting));
+['bowlingSortKey','bowlingSortDir','bowlingTeamFilter'].forEach(id=>document.getElementById(id).addEventListener('change', renderBowling));
+
+/* ============ INIT ============ */
+(async function init(){
+  await loadMatches();
+  renderSummary();
+  populateTeamFilters();
+  renderBatting();
+  renderBowling();
+})();
+</script>
+</body>
+</html>
